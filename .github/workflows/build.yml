@@ -38,7 +38,7 @@ jobs:
       - name: Prepare Ubuntu apt cache
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip ninja-build cmake pkg-config python3
+          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip ninja-build cmake pkg-config python3 python3-pil
       - uses: ./.github/actions/build-tools
       - name: Host identity
         id: host
@@ -113,7 +113,7 @@ jobs:
       - name: Prepare Ubuntu apt cache
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip ninja-build cmake pkg-config python3
+          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip ninja-build cmake pkg-config python3 python3-pil
       - uses: ./.github/actions/build-tools
       - name: Android Java
         if: matrix.platform == 'android'
@@ -267,12 +267,26 @@ jobs:
             convert "$src" "$out"
           elif command -v ffmpeg >/dev/null 2>&1; then
             ffmpeg -y -loglevel error -i "$src" -frames:v 1 "$out"
+          elif python3 -c 'import PIL.Image, sys; PIL.Image.open(sys.argv[1]).save(sys.argv[2], format="PNG")' "$src" "$out" 2>/dev/null; then
+            :
           else
             python3 -c '
-          import sys
-          from PIL import Image
-          im = Image.open(sys.argv[1])
-          im.save(sys.argv[2], format="PNG")
+          import pathlib, struct, sys
+
+          src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          data = src.read_bytes()
+          if data[:4] == b"\x00\x00\x01\x00" and struct.unpack_from("<H", data, 4)[0] >= 1:
+              count = struct.unpack_from("<H", data, 4)[0]
+              best = None
+              for i in range(count):
+                  w, h, _, _, _, _, size, offset = struct.unpack_from("<BBBBHHII", data, 6 + i * 16)
+                  score = (256 if w == 0 else w) * (256 if h == 0 else h)
+                  if best is None or score > best[0]:
+                      best = (score, data[offset:offset + size])
+              if best and best[1][:8] == b"\x89PNG\r\n\x1a\n":
+                  out.write_bytes(best[1])
+                  sys.exit(0)
+          sys.exit(1)
           ' "$src" "$out"
           fi
           EOF
