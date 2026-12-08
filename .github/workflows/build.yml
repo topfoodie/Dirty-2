@@ -180,18 +180,23 @@ jobs:
           path: .ccache
           key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-
-      - name: Disable C++ module scanning in CMakeLists
+      - name: Force disable CMake C++ module scanning via wrapper
         run: |
-          python3 -c '
-          import pathlib
-          snippet = "set(CMAKE_CXX_MODULE_STD OFF CACHE BOOL \"\" FORCE)\nset(CMAKE_CXX_SCAN_FOR_MODULES OFF CACHE BOOL \"\" FORCE)\n"
-          for p in pathlib.Path(".").rglob("CMakeLists.txt"):
-              if any(part.startswith(".") for part in p.parts):
-                  continue
-              txt = p.read_text(errors="ignore")
-              if "CMAKE_CXX_MODULE_STD" not in txt and ("project(" in txt or "cmake_minimum_required" in txt):
-                  p.write_text(snippet + txt)
-          '
+          mkdir -p "$HOME/cmake-wrap"
+          REAL_CMAKE="$(command -v cmake)"
+          cat > "$HOME/cmake-wrap/cmake" <<EOF
+          #!/usr/bin/env bash
+          for arg in "\$@"; do
+            case "\$arg" in
+              --build|--install|--open|-E|-P|--find-package|--help|--version)
+                exec "$REAL_CMAKE" "\$@"
+                ;;
+            esac
+          done
+          exec "$REAL_CMAKE" -DCMAKE_CXX_MODULE_STD=OFF -DCMAKE_CXX_SCAN_FOR_MODULES=OFF "\$@"
+          EOF
+          chmod +x "$HOME/cmake-wrap/cmake"
+          echo "$HOME/cmake-wrap" >> "$GITHUB_PATH"
       - name: Build target libraries
         if: steps.libraries.outputs.cache-hit != 'true'
         run: bash tools/ci/build-platform.sh '${{ matrix.platform }}' libraries
