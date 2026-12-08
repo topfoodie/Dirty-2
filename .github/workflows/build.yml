@@ -75,7 +75,7 @@ jobs:
           fi
           EXE=$(find "$PWD/game-files" -name dirt2_game.exe -not -path '*/.git/*' -print -quit)
           [ -n "$EXE" ] || { echo '::error::dirt2_game.exe missing'; exit 1; }
-          # echo "$GAME_EXE_SHA256$EXE" | sha256sum -c --quiet
+          # echo "$GAME_EXE_SHA256  $EXE" | sha256sum -c --quiet
           mkdir -p build/ci-game build/ci-tools
           cp "$(dirname "$EXE")/dirt2.ico" build/ci-game/
           cp build/ci-host-tools/tools/recomp/recomp build/ci-tools/
@@ -133,11 +133,13 @@ jobs:
         with:
           path: |
             ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
-            ${{ env.ANDROID_HOME }}/platforms/android-35${{ env.ANDROID_HOME }}/build-tools/35.0.1
+            ${{ env.ANDROID_HOME }}/platforms/android-35
+            ${{ env.ANDROID_HOME }}/build-tools/35.0.1
           key: android-sdk-v1-${{ runner.os }}-${{ runner.arch }}-ndk29.0.14206865-api35-tools35.0.1
       - name: Install pinned Android toolchain
         if: matrix.platform == 'android'
         run: |
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;29.0.14206865'
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
@@ -178,7 +180,58 @@ jobs:
           path: .ccache
           key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-
-      - name: Disable CMake C++ module std scanning
+      - name: Disable C++ module scanning in CMakeLists
         run: |
-          {
-            echo "CMAKE_ARGS=-DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_CXX
+          python3 -c '
+          import pathlib
+          snippet = "set(CMAKE_CXX_MODULE_STD OFF CACHE BOOL \"\" FORCE)\nset(CMAKE_CXX_SCAN_FOR_MODULES OFF CACHE BOOL \"\" FORCE)\n"
+          for p in pathlib.Path(".").rglob("CMakeLists.txt"):
+              if any(part.startswith(".") for part in p.parts):
+                  continue
+              txt = p.read_text(errors="ignore")
+              if "CMAKE_CXX_MODULE_STD" not in txt and ("project(" in txt or "cmake_minimum_required" in txt):
+                  p.write_text(snippet + txt)
+          '
+      - name: Build target libraries
+        if: steps.libraries.outputs.cache-hit != 'true'
+        run: bash tools/ci/build-platform.sh '${{ matrix.platform }}' libraries
+      - name: Save libraries before compiling game
+        if: steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/deps/${{ matrix.target }}
+            build/deps/${{ matrix.target }}-work
+            build/deps/src
+            build/deps/switch
+            build/deps/switch-work
+            build/moltenvk/${{ matrix.target }}
+            build/dxvk
+            build/dxmt
+            build/llvm/iphoneos
+            build/nvk-sdk
+            build/src/dxvk-android
+            build/src/dxvk-switch
+          key: target-libs-v1-${{ matrix.platform }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
+      - name: Prepare native headers on cache hits
+        if: steps.libraries.outputs.cache-hit == 'true' && (matrix.platform == 'android' || matrix.platform == 'switch')
+        run: bash tools/scripts/prepare_sources.sh --dxvk-only
+      - name: Build and package game
+        id: game
+        run: |
+          ccache -z
+          bash tools/ci/build-platform.sh '${{ matrix.platform }}' game
+      - name: Compiler cache statistics
+        if: always() && steps.compiler.outcome == 'success'
+        run: ccache -s
+      - name: Save compiler cache even if game build fails
+        if: always() && steps.compiler.outcome == 'success' && steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
