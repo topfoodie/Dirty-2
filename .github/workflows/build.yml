@@ -197,6 +197,14 @@ jobs:
           EOF
           chmod +x "$HOME/cmake-wrap/cmake"
           echo "$HOME/cmake-wrap" >> "$GITHUB_PATH"
+      - name: Map NDK darwin-x86_64 prebuilt to linux-x86_64
+        if: matrix.platform == 'android'
+        run: |
+          NDK_DIR="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/29.0.14206865}"
+          PREBUILT_DIR="$NDK_DIR/toolchains/llvm/prebuilt"
+          if [ -d "$PREBUILT_DIR/linux-x86_64" ] && [ ! -e "$PREBUILT_DIR/darwin-x86_64" ]; then
+            ln -s "$PREBUILT_DIR/linux-x86_64" "$PREBUILT_DIR/darwin-x86_64"
+          fi
       - name: Build target libraries
         if: steps.libraries.outputs.cache-hit != 'true'
         run: bash tools/ci/build-platform.sh '${{ matrix.platform }}' libraries
