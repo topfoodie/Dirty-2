@@ -229,6 +229,55 @@ jobs:
       - name: Prepare native headers on cache hits
         if: steps.libraries.outputs.cache-hit == 'true' && (matrix.platform == 'android' || matrix.platform == 'switch')
         run: bash tools/scripts/prepare_sources.sh --dxvk-only
+      - name: Provide Linux sips shim for Android packaging
+        if: matrix.platform == 'android'
+        run: |
+          mkdir -p "$HOME/sips-wrap"
+          cat > "$HOME/sips-wrap/sips" <<'EOF'
+          #!/usr/bin/env bash
+          src=""
+          out=""
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              -s)
+                shift 2
+                ;;
+              --out)
+                out="$2"
+                shift 2
+                ;;
+              -*)
+                shift
+                ;;
+              *)
+                if [ -z "$src" ]; then
+                  src="$1"
+                elif [ -z "$out" ]; then
+                  out="$1"
+                fi
+                shift
+                ;;
+            esac
+          done
+          [ -n "$src" ] && [ -n "$out" ] || { echo "sips shim: missing input or output" >&2; exit 1; }
+          mkdir -p "$(dirname "$out")"
+          if command -v magick >/dev/null 2>&1; then
+            magick "$src" "$out"
+          elif command -v convert >/dev/null 2>&1; then
+            convert "$src" "$out"
+          elif command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -y -loglevel error -i "$src" -frames:v 1 "$out"
+          else
+            python3 -c '
+          import sys
+          from PIL import Image
+          im = Image.open(sys.argv[1])
+          im.save(sys.argv[2], format="PNG")
+          ' "$src" "$out"
+          fi
+          EOF
+          chmod +x "$HOME/sips-wrap/sips"
+          echo "$HOME/sips-wrap" >> "$GITHUB_PATH"
       - name: Build and package game
         id: game
         run: |
