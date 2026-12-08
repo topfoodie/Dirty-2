@@ -2,6 +2,18 @@
 # Include host, compiler/tool versions, SDK, dependency scripts and gitlinks.
 set -euo pipefail
 platform=${1:?platform}
+
+case "$(uname -s)" in
+  Darwin)
+    host_prebuilt="darwin-x86_64"
+    hash_cmd=(shasum -a 256)
+    ;;
+  *)
+    host_prebuilt="linux-x86_64"
+    hash_cmd=(sha256sum)
+    ;;
+esac
+
 {
   uname -sm
   printf '%s\n' "${ImageOS:-container}" "${ImageVersion:-unknown}" "$PWD"
@@ -12,7 +24,7 @@ platform=${1:?platform}
   if [ "$(uname -s)" = Darwin ]; then xcodebuild -version; xcrun clang --version; fi
   if [ "$platform" = android ]; then
     cat "$ANDROID_NDK_HOME/source.properties"
-    "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" --version
+    "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/${host_prebuilt}/bin/clang" --version
   fi
   if [ "$platform" = switch ]; then /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc --version; fi
   git submodule status --recursive
@@ -22,4 +34,4 @@ platform=${1:?platform}
     printf '%s\n' "$file"
     cat "$file"
   done
-} | shasum -a 256 | cut -d' ' -f1
+} | "${hash_cmd[@]}" | cut -d' ' -f1
