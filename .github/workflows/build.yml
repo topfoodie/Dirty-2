@@ -1,4 +1,4 @@
-# Shared host preparation, then independent macOS/iOS/Android/Switch builds.
+# Shared host preparation for Android APK build.
 # Only preparation reads the private game input; no original executable or
 # playable assets are uploaded. See README.md for required repository secrets.
 name: Build
@@ -29,7 +29,7 @@ env:
 jobs:
   prepare:
     name: Prepare shared recompiler and generated sources
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       HAVE_DEPLOY_KEY: ${{ secrets.DIRT2_GAME_DEPLOY_KEY != '' }}
@@ -71,7 +71,7 @@ jobs:
           fi
           EXE=$(find "$PWD/game-files" -name dirt2_game.exe -not -path '*/.git/*' -print -quit)
           [ -n "$EXE" ] || { echo '::error::dirt2_game.exe missing'; exit 1; }
-          echo "$GAME_EXE_SHA256  $EXE" | shasum -a 256 -c --quiet
+          echo "$GAME_EXE_SHA256  $EXE" | sha256sum -c --quiet
           mkdir -p build/ci-game build/ci-tools
           cp "$(dirname "$EXE")/dirt2.ico" build/ci-game/
           cp build/ci-host-tools/tools/recomp/recomp build/ci-tools/
@@ -86,55 +86,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  prepare-apple:
-    name: Prepare shared Apple host tools and graphics dependencies
-    runs-on: macos-26
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/build-tools
-      - name: Cache identity
-        id: keys
-        run: |
-          key=$(bash tools/ci/cache-key.sh apple-host)
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: shared
-        with:
-          path: |
-            build/src
-            build/llvm/macos
-            build/llvm/work-macos/bin/llvm-tblgen
-          key: apple-host-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
-      - name: Build shared inputs once
-        if: steps.shared.outputs.cache-hit != 'true'
-        run: |
-          bash tools/scripts/prepare_sources.sh
-          bash tools/scripts/build_mvk_externals.sh
-          bash tools/scripts/build_llvm.sh macos
-      - uses: actions/cache/save@v4
-        if: steps.shared.outputs.cache-hit != 'true'
-        with:
-          path: |
-            build/src
-            build/llvm/macos
-            build/llvm/work-macos/bin/llvm-tblgen
-          key: apple-host-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.key }}
-      - name: Archive shared host tools and Apple inputs
-        run: |
-          tar -czf "$RUNNER_TEMP/apple-host.tar.gz" build/src build/llvm/macos build/llvm/work-macos/bin/llvm-tblgen
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shared-apple-host
-          path: ${{ runner.temp }}/apple-host.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-
   build:
     name: Build ${{ matrix.platform }}
-    needs: [prepare, prepare-apple]
+    needs: [prepare]
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     timeout-minutes: 300
@@ -142,31 +96,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos
-            runner: macos-26
-            container: ''
-            target: macos
-            artifact: DiRT2-macOS
-            package: build/package/macos/DiRT2-macOS.zip
-          - platform: ios
-            runner: macos-26
-            container: ''
-            target: iphoneos
-            artifact: DiRT2-iOS-unsigned
-            package: build/package/iphoneos/DiRT2-iOS-unsigned.ipa
           - platform: android
-            runner: macos-26
+            runner: ubuntu-latest
             container: ''
             target: android-arm64
             artifact: DiRT2-Android
             package: build/package/android/DiRT2-android-arm64-debug.apk
-          - platform: switch
-            runner: ubuntu-24.04-arm
-            # Same pinned ARM64 SDK image used by fetch_switch_nvk_sdk.py.
-            container: ghcr.io/autorunhq/switch-dev@sha256:c130418a889d8f9afc3d80c5bda699dfcc83741a22d2f15f800ca5afba17fca1
-            target: switch-nvk
-            artifact: DiRT2-Switch
-            package: build/package/switch/DiRT2-switch.zip
     steps:
       - uses: actions/checkout@v4
         with:
@@ -204,14 +139,6 @@ jobs:
           path: ${{ runner.temp }}/shared-game
       - name: Unpack generated sources
         run: tar -xzf "$RUNNER_TEMP/shared-game/shared-game.tar.gz"
-      - uses: actions/download-artifact@v4
-        if: matrix.platform == 'macos' || matrix.platform == 'ios'
-        with:
-          name: shared-apple-host
-          path: ${{ runner.temp }}/shared-apple
-      - name: Unpack Apple tools and dependencies
-        if: matrix.platform == 'macos' || matrix.platform == 'ios'
-        run: tar -xzf "$RUNNER_TEMP/shared-apple/apple-host.tar.gz"
       - name: Platform cache identity
         id: keys
         run: |
