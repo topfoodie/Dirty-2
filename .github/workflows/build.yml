@@ -75,7 +75,7 @@ jobs:
           fi
           EXE=$(find "$PWD/game-files" -name dirt2_game.exe -not -path '*/.git/*' -print -quit)
           [ -n "$EXE" ] || { echo '::error::dirt2_game.exe missing'; exit 1; }
-          # echo "$GAME_EXE_SHA256  $EXE" | sha256sum -c --quiet
+          # echo "$GAME_EXE_SHA256$EXE" | sha256sum -c --quiet
           mkdir -p build/ci-game build/ci-tools
           cp "$(dirname "$EXE")/dirt2.ico" build/ci-game/
           cp build/ci-host-tools/tools/recomp/recomp build/ci-tools/
@@ -133,8 +133,7 @@ jobs:
         with:
           path: |
             ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
-            ${{ env.ANDROID_HOME }}/platforms/android-35
-            ${{ env.ANDROID_HOME }}/build-tools/35.0.1
+            ${{ env.ANDROID_HOME }}/platforms/android-35${{ env.ANDROID_HOME }}/build-tools/35.0.1
           key: android-sdk-v1-${{ runner.os }}-${{ runner.arch }}-ndk29.0.14206865-api35-tools35.0.1
       - name: Install pinned Android toolchain
         if: matrix.platform == 'android'
@@ -240,7 +239,13 @@ jobs:
           while [ "$#" -gt 0 ]; do
             case "$1" in
               -s)
-                shift 2
+                if [ "$2" = "format" ] && [ "$#" -ge 3 ]; then
+                  shift 3
+                elif [ "$#" -ge 2 ]; then
+                  shift 2
+                else
+                  shift 1
+                fi
                 ;;
               --out)
                 out="$2"
@@ -288,26 +293,3 @@ jobs:
                   sys.exit(0)
           sys.exit(1)
           ' "$src" "$out"
-          fi
-          EOF
-          chmod +x "$HOME/sips-wrap/sips"
-          echo "$HOME/sips-wrap" >> "$GITHUB_PATH"
-      - name: Build and package game
-        id: game
-        run: |
-          ccache -z
-          bash tools/ci/build-platform.sh '${{ matrix.platform }}' game
-      - name: Compiler cache statistics
-        if: always() && steps.compiler.outcome == 'success'
-        run: ccache -s
-      - name: Save compiler cache even if game build fails
-        if: always() && steps.compiler.outcome == 'success' && steps.compiler.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .ccache
-          key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.package }}
-          if-no-files-found: error
