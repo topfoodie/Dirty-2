@@ -179,6 +179,12 @@ jobs:
           path: .ccache
           key: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: compiler-v1-${{ matrix.platform }}-${{ steps.keys.outputs.key }}-
+      - name: Disable CMake C++ module std scanning
+        run: |
+          {
+            echo "CMAKE_ARGS=-DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_CXX_MODULE_STD=OFF"
+            echo "CXXFLAGS=-fno-modules"
+          } >> "$GITHUB_ENV"
       - name: Build target libraries
         if: steps.libraries.outputs.cache-hit != 'true'
         run: bash tools/ci/build-platform.sh '${{ matrix.platform }}' libraries
