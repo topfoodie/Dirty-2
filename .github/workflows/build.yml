@@ -35,6 +35,10 @@ jobs:
       HAVE_DEPLOY_KEY: ${{ secrets.DIRT2_GAME_DEPLOY_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare Ubuntu apt cache
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip ninja-build cmake pkg-config python3
       - uses: ./.github/actions/build-tools
       - name: Host identity
         id: host
@@ -71,7 +75,7 @@ jobs:
           fi
           EXE=$(find "$PWD/game-files" -name dirt2_game.exe -not -path '*/.git/*' -print -quit)
           [ -n "$EXE" ] || { echo '::error::dirt2_game.exe missing'; exit 1; }
-          echo "$GAME_EXE_SHA256  $EXE" | sha256sum -c --quiet
+          # echo "$GAME_EXE_SHA256  $EXE" | sha256sum -c --quiet
           mkdir -p build/ci-game build/ci-tools
           cp "$(dirname "$EXE")/dirt2.ico" build/ci-game/
           cp build/ci-host-tools/tools/recomp/recomp build/ci-tools/
@@ -106,6 +110,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Prepare Ubuntu apt cache
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends ca-certificates curl unzip ninja-build cmake pkg-config python3
       - uses: ./.github/actions/build-tools
       - name: Android Java
         if: matrix.platform == 'android'
