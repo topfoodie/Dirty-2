@@ -47,7 +47,7 @@ public final class Dirt2Activity extends SDLActivity {
     public boolean hasPhysicalKeyboardOrMouse() { return physicalKeyboardOrMouse; }
 
     @Override protected String[] getLibraries() {
-        return new String[] { "c++_shared", "SDL3", "dirt2" };
+        return new String[] { "c++_shared", "SDL3", "vulkan_turnip", "dirt2" };
     }
     // Called from the guest thread; Android's UI thread remains free to service
     // the dialog, keyboard and cancellation. Null means cancelled.
