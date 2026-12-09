@@ -630,8 +630,6 @@ int main(int argc, char** argv) {
         }
     }
 #elif defined(SDL_PLATFORM_ANDROID)
-    // Private app storage has stable POSIX ownership. Shell-created external
-    // directories can remain inaccessible under Android scoped-storage rules.
     const char* internal = SDL_GetAndroidInternalStoragePath();
     if (!internal) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "DiRT 2", "App storage is unavailable.", nullptr);
@@ -646,9 +644,9 @@ int main(int argc, char** argv) {
         return 2;
     }
     setenv("DIRT2_DATA_DIR", android_data.c_str(), 1);
-    if (dir.empty()) dir = storage + "/Dirt 2";
+    if (dir.empty()) dir = "/storage/emulated/0/Download/Dirt 2";
     if (!std::filesystem::exists(dir + "/dirt2_game.exe", storage_error)) {
-        const std::string message = "Use the installation helper to copy your PC game's Dirt 2 folder, including dirt2_game.exe, to:\n\n" + dir + "\n\nThen reopen DiRT 2. Touch controls are available when no gamepad, keyboard or mouse is connected.";
+        const std::string message = "Copy your PC game's Dirt 2 folder, including dirt2_game.exe, to:\n\n" + dir + "\n\nGrant All files access to DiRT 2 in Android settings if prompted, then reopen DiRT 2. Touch controls are available when no gamepad, keyboard or mouse is connected.";
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "DiRT 2: game data missing", message.c_str(), nullptr);
         return 2;
     }
