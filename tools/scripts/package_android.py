@@ -48,6 +48,7 @@ libs = {
     'libdirt2.so': root/'build/android-arm64/libdirt2.so',
     'libSDL3.so': root/'build/deps/android-arm64/lib/libSDL3.so',
     'libc++_shared.so': ndk/'toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so',
+    'libvulkan_turnip.so': root/'platform/android/jniLibs/arm64-v8a/libvulkan_turnip.so',
 }
 for name, source in libs.items():
     shutil.copyfile(source, native/name)
